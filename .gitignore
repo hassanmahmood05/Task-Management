@@ -1,0 +1,68 @@
+# Angular / Node
+dist/
+tmp/
+out-tsc/
+bazel-out/
+node_modules/
+.angular/cache/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.angular/cache/
+package-lock.json
+
+# Environment files
+src/environments/*.local.ts
+.env
+.env.*
+
+# Editors / IDEs
+.vscode/*
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/settings.json
+.idea/
+.project
+.classpath
+.settings/
+.c9/
+*.launch
+*.sublime-workspace
+*.sublime-project
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Misc
+.sass-cache/
+connect.lock
+libpeerconnection.log
+testem.log
+typings/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+_ReSharper*/
+*.DotSettings.user
+
+# SQLite generated files
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Optional: specific local DB files
+appdb.db
+appdb.db-shm
+appdb.db-wal

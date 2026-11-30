@@ -1,0 +1,42 @@
+<div class="task-list">
+  <div class="list-header">
+    <h3>Tasks</h3>
+    <button (click)="onRefresh()" [disabled]="loading">Refresh</button>
+  </div>
+
+  @if (loading) {
+  <div>Loading...</div>
+  } @else if (tasks.length === 0) {
+  <div>No tasks yet</div>
+  } @else {
+  <ul>
+    @for (task of tasks; track task.id) {
+    <li>
+      <div class="row">
+        <div class="main">
+          <strong>{{ task.title }}</strong>
+          <div class="meta">
+            <span class="status">{{ task.status }}</span>
+            @if (isOverdue(task)) {
+            <span class="overdue-badge"> • OVERDUE</span>
+            }
+            @if (task.dueDate) {
+            <span> • due {{ task.dueDate | date:'medium' }}</span>
+            }
+          </div>
+
+          @if (task.description) {
+          <div class="desc">{{ task.description }}</div>
+          }
+        </div>
+
+        <div class="actions">
+          <button (click)="onEdit(task)">Edit</button>
+          <button (click)="onDelete(task.id)">Delete</button>
+        </div>
+      </div>
+    </li>
+    }
+  </ul>
+  }
+</div>
