@@ -15,5 +15,11 @@ public class TaskContext : DbContext
         modelBuilder.Entity<TaskItem>()
             .Property(t => t.Status)
             .HasConversion<string>();
+
+        // EF adds "WHERE Version = <value when loaded>" to every UPDATE, so if someone else
+        // saved in between, no row matches and SaveChanges throws DbUpdateConcurrencyException.
+        modelBuilder.Entity<TaskItem>()
+            .Property(t => t.Version)
+            .IsConcurrencyToken();
     }
 }

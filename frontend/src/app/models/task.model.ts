@@ -6,6 +6,7 @@ export interface Task {
   description?: string | null;
   status: TaskStatus;
   dueDate?: string | null; // ISO date string
+  version: number; // concurrency token from the server; never shown, sent back unchanged on update
 }
 
-export type TaskCreateOrUpdate = Omit<Task, 'id'>;
+export type TaskCreateOrUpdate = Omit<Task, 'id' | 'version'>;

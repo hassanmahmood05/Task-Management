@@ -102,8 +102,13 @@ public sealed class TaskLifecycleApiTests
         return (await ReadJson(response)).GetProperty("id").GetInt64();
     }
 
-    private static Task<HttpResponseMessage> Put(long id, string status, string title = "Task") =>
-        _client.PutAsJsonAsync($"/api/tasks/{id}/", new { title, status });
+    // Sends the task's current version, so these tests exercise only the lifecycle rules.
+    private static async Task<HttpResponseMessage> Put(long id, string status, string title = "Task")
+    {
+        var current = await _client.GetAsync($"/api/tasks/{id}/");
+        var version = current.IsSuccessStatusCode ? (await ReadJson(current)).GetProperty("version").GetInt32() : 1;
+        return await _client.PutAsJsonAsync($"/api/tasks/{id}/", new { title, status, version });
+    }
 
     private static async Task AssertViolation(HttpResponseMessage response, string expectedCode)
     {

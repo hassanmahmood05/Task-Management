@@ -27,6 +27,10 @@
   padding: 8px 0;
 }
 
+.alert-action {
+  margin-left: 8px;
+}
+
 @media (max-width: 800px) {
   .layout {
     flex-direction: column;

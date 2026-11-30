@@ -13,7 +13,12 @@
       ></app-task-form>
 
       @if (error) {
-      <div class="alert alert-error">{{ error }}</div>
+      <div class="alert alert-error">
+        {{ error }}
+        @if (conflictTask) {
+        <button type="button" class="alert-action" (click)="loadLatestVersion()">Load latest version</button>
+        }
+      </div>
       }
     </div>
 

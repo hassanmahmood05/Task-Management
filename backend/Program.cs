@@ -87,6 +87,8 @@ tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
         return validationResult;
     }
 
+    input.Version = 1; // new tasks always start at version 1, whatever the client sent
+
     db.Tasks.Add(input);
     await db.SaveChangesAsync();
 
@@ -95,12 +97,24 @@ tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
 
 tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
 {
-    // Order of checks: missing task (404), lifecycle rules (422), then field validation (400).
+    // Order of checks: missing version (400), missing task (404), stale version (409),
+    // lifecycle rules (422), then field validation (400).
+    // Versions start at 1, so 0 means the client did not send one.
+    if (updated.Version < 1)
+    {
+        return Results.BadRequest(new { detail = "Version is required" });
+    }
+
     var existing = await db.Tasks.FindAsync(id);
 
     if (existing is null)
     {
         return Results.NotFound(new { detail = "Not found" });
+    }
+
+    if (existing.Version != updated.Version)
+    {
+        return VersionConflict(existing);
     }
 
     if (TaskLifecycle.CheckTransition(existing.Status, updated.Status) is { } violation)
@@ -118,8 +132,21 @@ tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
     existing.Description = updated.Description;
     existing.Status = updated.Status;
     existing.DueDate = updated.DueDate;
+    existing.Version++; // every successful update gets a new version
 
-    await db.SaveChangesAsync();
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        // Another request saved between our read and our write: the UPDATE matched no row.
+        var current = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
+        return current is null
+            ? Results.NotFound(new { detail = "Not found" })
+            : VersionConflict(current);
+    }
+
     return Results.Ok(existing);
 });
 
@@ -179,6 +206,14 @@ static IResult? ValidateTask(TaskItem task)
 
     return null;
 }
+
+// 409 with the server's current copy, so the client can show what changed and retry from it.
+static IResult VersionConflict(TaskItem current) => Results.Conflict(new
+{
+    code = "VERSION_CONFLICT",
+    detail = "This task was changed by someone else. Load the latest version and try again.",
+    current
+});
 
 // Exposes the entry point to WebApplicationFactory in the API tests.
 public partial class Program { }

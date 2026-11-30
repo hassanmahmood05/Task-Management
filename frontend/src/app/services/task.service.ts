@@ -4,6 +4,22 @@ import { Observable, catchError, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Task, TaskCreateOrUpdate } from '../models/task.model';
 
+/** Error from the API, keeping the HTTP status and, for a 409, the server's current copy of the task. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly current?: Task
+  ) {
+    super(message);
+  }
+
+  get isVersionConflict(): boolean {
+    return this.status === 409 && !!this.current;
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class TaskService {
   private readonly http = inject(HttpClient);
@@ -21,8 +37,11 @@ export class TaskService {
     return this.http.post<Task>(this.baseUrl, task).pipe(catchError(this.handleError));
   }
 
-  updateTask(id: number, task: TaskCreateOrUpdate): Observable<Task> {
-    return this.http.put<Task>(`${this.baseUrl}${id}/`, task).pipe(catchError(this.handleError));
+  /** `version` is the one last read from the server; a stale one fails with a 409 ApiError. */
+  updateTask(id: number, task: TaskCreateOrUpdate, version: number): Observable<Task> {
+    return this.http
+      .put<Task>(`${this.baseUrl}${id}/`, { ...task, version })
+      .pipe(catchError(this.handleError));
   }
 
   deleteTask(id: number): Observable<void> {
@@ -43,6 +62,6 @@ export class TaskService {
       message = error.message;
     }
 
-    return throwError(() => new Error(message));
+    return throwError(() => new ApiError(message, error.status, data?.code, data?.current));
   }
 }

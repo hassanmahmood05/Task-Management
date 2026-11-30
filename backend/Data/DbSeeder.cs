@@ -19,28 +19,32 @@ public static class DbSeeder
                 Title = "Buy groceries",
                 Description = "Milk, eggs, bread, fruit, and rice.",
                 Status = TaskManagerBackend.Models.TaskStatus.TODO,
-                DueDate = now.AddDays(1)
+                DueDate = now.AddDays(1),
+                Version = 1
             },
             new TaskItem
             {
                 Title = "Do laundry",
                 Description = "Wash clothes and fold them in the evening.",
                 Status = TaskManagerBackend.Models.TaskStatus.IN_PROGRESS,
-                DueDate = now.AddHours(8)
+                DueDate = now.AddHours(8),
+                Version = 1
             },
             new TaskItem
             {
                 Title = "Clean the room",
                 Description = "Vacuum the floor and organize the desk.",
                 Status = TaskManagerBackend.Models.TaskStatus.TODO,
-                DueDate = now.AddDays(2)
+                DueDate = now.AddDays(2),
+                Version = 1
             },
             new TaskItem
             {
                 Title = "Pay electricity bill",
                 Description = "Check the online account and make the payment.",
                 Status = TaskManagerBackend.Models.TaskStatus.TODO,
-                DueDate = now.AddDays(3)
+                DueDate = now.AddDays(3),
+                Version = 1
             }
         );
 

@@ -25,6 +25,8 @@ src/environments/*.local.ts
 !.vscode/launch.json
 !.vscode/settings.json
 .idea/
+# Visual Studio local state (no "/" in the middle, so it matches backend/.vs too)
+.vs/
 .project
 .classpath
 .settings/
