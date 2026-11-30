@@ -17,7 +17,7 @@
 
   <div>
     <label for="status">Status</label>
-    <select id="status" formControlName="status">
+    <select id="status" formControlName="status" [attr.disabled]="statuses.length === 1 ? true : null">
       <option *ngFor="let status of statuses" [value]="status">{{ status }}</option>
     </select>
   </div>

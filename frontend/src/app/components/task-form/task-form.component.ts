@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Task, TaskCreateOrUpdate, TaskStatus } from '../../models/task.model';
+import { allowedStatuses, INITIAL_STATUS } from '../../models/task-lifecycle';
 
 @Component({
   selector: 'app-task-form',
@@ -16,7 +17,11 @@ export class TaskFormComponent implements OnChanges {
   @Output() cancelEdit = new EventEmitter<void>();
 
   form: FormGroup;
-  statuses: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'DONE'];
+
+  /** New tasks always start as TODO; existing ones may keep their status or move one step forward. */
+  get statuses(): TaskStatus[] {
+    return this.initialTask ? allowedStatuses(this.initialTask.status) : [INITIAL_STATUS];
+  }
 
   constructor(private fb: FormBuilder) {
     this.form = this.fb.group({

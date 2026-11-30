@@ -12,7 +12,10 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
-var dbPath = Path.Combine(builder.Environment.ContentRootPath, "appdb.db");
+// The database lives only in the Data folder.
+var dataDir = Path.Combine(builder.Environment.ContentRootPath, "Data");
+Directory.CreateDirectory(dataDir);
+var dbPath = Path.Combine(dataDir, "appdb.db");
 
 builder.Services.AddDbContext<TaskContext>(options =>
     options.UseSqlite($"Data Source={dbPath}"));
@@ -73,6 +76,11 @@ tasks.MapGet("/{id:long}/", async (long id, TaskContext db) =>
 
 tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
 {
+    if (TaskLifecycle.CheckCreate(input.Status) is { } violation)
+    {
+        return Results.UnprocessableEntity(violation);
+    }
+
     var validationResult = ValidateTask(input);
     if (validationResult is not null)
     {
@@ -87,17 +95,23 @@ tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
 
 tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
 {
-    var validationResult = ValidateTask(updated);
-    if (validationResult is not null)
-    {
-        return validationResult;
-    }
-
+    // Order of checks: missing task (404), lifecycle rules (422), then field validation (400).
     var existing = await db.Tasks.FindAsync(id);
 
     if (existing is null)
     {
         return Results.NotFound(new { detail = "Not found" });
+    }
+
+    if (TaskLifecycle.CheckTransition(existing.Status, updated.Status) is { } violation)
+    {
+        return Results.UnprocessableEntity(violation);
+    }
+
+    var validationResult = ValidateTask(updated);
+    if (validationResult is not null)
+    {
+        return validationResult;
     }
 
     existing.Title = updated.Title;
@@ -165,3 +179,6 @@ static IResult? ValidateTask(TaskItem task)
 
     return null;
 }
+
+// Exposes the entry point to WebApplicationFactory in the API tests.
+public partial class Program { }

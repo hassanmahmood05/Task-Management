@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { Task } from '../../models/task.model';
+import { isLocked } from '../../models/task-lifecycle';
 
 @Component({
 selector: 'app-task-list',
@@ -17,7 +18,12 @@ export class TaskListComponent {
 @Output() refresh = new EventEmitter<void>();
 
 onEdit(t: Task) {
+    if (this.isLocked(t)) return;
     this.edit.emit(t);
+  }
+
+  isLocked(task: Task): boolean {
+    return isLocked(task.status);
   }
 
   onDelete(id: number) {

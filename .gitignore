@@ -4,13 +4,13 @@ tmp/
 out-tsc/
 bazel-out/
 node_modules/
-.angular/cache/
+# "**/" so it matches frontend/.angular/cache, not just a cache at the repo root
+**/.angular/cache/
 coverage/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-.angular/cache/
 package-lock.json
 
 # Environment files

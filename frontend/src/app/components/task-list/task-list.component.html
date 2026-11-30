@@ -31,7 +31,11 @@
         </div>
 
         <div class="actions">
-          <button (click)="onEdit(task)">Edit</button>
+          <button
+            (click)="onEdit(task)"
+            [disabled]="isLocked(task)"
+            [title]="isLocked(task) ? 'Completed tasks are locked' : 'Edit task'"
+          >Edit</button>
           <button (click)="onDelete(task.id)">Delete</button>
         </div>
       </div>
