@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit configuration for Task Manager (.NET 10 Web API + Angular 18)
+# Docs: https://docs.coderabbit.ai/reference/configuration
+
+language: "en-US"
+tone_instructions: "Be concise and direct. Prioritize correctness, concurrency and API contract issues over style nits."
+early_access: false
+
+reviews:
+  profile: "chill"                # "assertive" for more nitpicks
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: false
+  sequence_diagrams: true
+  changed_files_summary: true
+  suggested_labels: true
+  suggested_reviewers: true
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "main"
+    ignore_title_keywords:
+      - "WIP"
+      - "[skip review]"
+
+  path_filters:
+    - "!**/bin/**"
+    - "!**/obj/**"
+    - "!**/node_modules/**"
+    - "!**/dist/**"
+    - "!**/.angular/**"
+    - "!**/package-lock.json"
+    - "!**/*.db"
+    - "!**/*.db-*"
+    - "!**/Migrations/*.Designer.cs"
+    - "!**/Migrations/*ModelSnapshot.cs"
+    - "!**/favicon.ico"
+
+  path_instructions:
+    - path: "backend/**/*.cs"
+      instructions: |
+        ASP.NET Core (.NET 10) Web API using EF Core with SQLite.
+        - Check async/await correctness: no .Result/.Wait(), pass CancellationToken where available.
+        - Verify optimistic concurrency handling (concurrency tokens, DbUpdateConcurrencyException -> 409 Conflict).
+        - Enforce task status lifecycle rules (TaskLifecycle) server-side; flag any path that bypasses them, including bulk operations.
+        - Validate request models and return proper status codes (400/404/409) with ProblemDetails.
+        - Watch for N+1 queries, missing AsNoTracking on read-only queries, and unbounded result sets.
+        - Nullable reference types: flag possible null dereferences.
+    - path: "backend/Controllers/**/*.cs"
+      instructions: |
+        Keep controllers thin. Ensure route/verb semantics are RESTful and that DTOs, not EF entities,
+        define the API contract where practical. Flag any breaking change to existing endpoints.
+    - path: "backend/Data/**/*.cs"
+      instructions: |
+        Review EF Core model configuration, indexes, and concurrency tokens. Seeder changes must be idempotent.
+    - path: "backend/Tests/**/*.cs"
+      instructions: |
+        MSTest tests using WebApplicationFactory (TaskApiFactory). Check that tests are isolated (no shared DB state),
+        cover failure paths (invalid transitions, conflicts, validation), and assert on status codes and bodies.
+        Do not flag missing XML docs in tests.
+    - path: "frontend/src/**/*.ts"
+      instructions: |
+        Angular 18 + TypeScript 5.4.
+        - Flag subscription leaks (prefer async pipe, takeUntilDestroyed, or signals).
+        - Ensure HTTP errors (especially 409 Conflict and 400 validation) are handled and surfaced to the user.
+        - Keep models in sync with the backend API contract (status enum values, due dates, concurrency/version fields).
+        - Avoid `any`; prefer strict typing.
+        - Client-side lifecycle rules in task-lifecycle.ts must mirror backend TaskLifecycle.
+    - path: "frontend/src/**/*.html"
+      instructions: |
+        Check template accessibility (labels, button types, aria attributes), use of trackBy/@for track,
+        and avoid heavy logic or function calls in bindings.
+    - path: "frontend/src/**/*.spec.ts"
+      instructions: |
+        Jasmine/Karma tests. Check for meaningful assertions and proper HttpTestingController usage.
+
+  tools:
+    eslint:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    github-checks:
+      enabled: true
+      timeout_ms: 90000
+    actionlint:
+      enabled: true
+    hadolint:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope: "auto"
+  issues:
+    scope: "auto"
+  pull_requests:
+    scope: "auto"
