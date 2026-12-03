@@ -65,6 +65,11 @@ export class TaskFormComponent implements OnChanges {
       return false;
     }
 
+    // Same rule as the API: an overdue task can be edited if its due date is not changed.
+    if (this.initialTask && dueDate === this.toDateTimeLocalValue(this.initialTask.dueDate)) {
+      return false;
+    }
+
     return new Date(dueDate).getTime() < new Date().getTime();
   }
 
@@ -105,11 +110,15 @@ export class TaskFormComponent implements OnChanges {
     });
   }
 
+  // The API sends UTC (e.g. "2026-12-01T09:30:00Z"), but the date picker shows local time
+  // ("2026-12-01T14:30" in UTC+5). Shift by the time zone offset, then take the first 16 characters.
   private toDateTimeLocalValue(value?: string | null): string {
     if (!value) {
       return '';
     }
 
-    return value.slice(0, 16);
+    const date = new Date(value);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
   }
 }

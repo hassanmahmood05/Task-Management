@@ -10,3 +10,10 @@ export interface Task {
 }
 
 export type TaskCreateOrUpdate = Omit<Task, 'id' | 'version'>;
+
+/** Why one task in a bulk status update could not be changed. */
+export interface BulkStatusError {
+  id: number;
+  code: string;
+  detail: string;
+}

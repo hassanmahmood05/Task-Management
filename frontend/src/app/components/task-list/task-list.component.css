@@ -48,6 +48,23 @@
   gap: 8px;
 }
 
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.bulk-bar .hint {
+  color: #777;
+}
+
+.select-box {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
 .overdue-badge {
   color: #c00;
   font-weight: 700;

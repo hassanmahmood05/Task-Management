@@ -9,10 +9,44 @@
   } @else if (tasks.length === 0) {
   <div>No tasks yet</div>
   } @else {
+  <div class="bulk-bar">
+    <label>
+      <input
+        type="checkbox"
+        [checked]="allSelected"
+        [disabled]="selectableTasks.length === 0"
+        (change)="toggleAll()"
+      />
+      Select all
+    </label>
+
+    @if (selectedIds.size > 0) {
+    <span>{{ selectedIds.size }} selected</span>
+    @if (moveOptions.length > 0) {
+    <select #moveTo>
+      @for (status of moveOptions; track status) {
+      <option [value]="status">{{ status }}</option>
+      }
+    </select>
+    <button (click)="onMove(moveTo.value)">Move</button>
+    } @else {
+    <span class="hint">No status change fits all selected tasks</span>
+    }
+    }
+  </div>
+
   <ul>
     @for (task of tasks; track task.id) {
     <li>
       <div class="row">
+        <input
+          type="checkbox"
+          class="select-box"
+          [checked]="selectedIds.has(task.id)"
+          [disabled]="isLocked(task)"
+          [title]="isLocked(task) ? 'Completed tasks are locked' : 'Select task'"
+          (change)="toggleTask(task)"
+        />
         <div class="main">
           <strong>{{ task.title }}</strong>
           <div class="meta">

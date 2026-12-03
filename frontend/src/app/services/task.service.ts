@@ -2,15 +2,19 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, catchError, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Task, TaskCreateOrUpdate } from '../models/task.model';
+import { BulkStatusError, Task, TaskCreateOrUpdate, TaskStatus } from '../models/task.model';
 
-/** Error from the API, keeping the HTTP status and, for a 409, the server's current copy of the task. */
+/**
+ * Error from the API, keeping the HTTP status and, when the API sends them,
+ * the server's current copy of the task (409 on update) or the per-task errors (bulk update).
+ */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
     readonly code?: string,
-    readonly current?: Task
+    readonly current?: Task,
+    readonly errors?: BulkStatusError[]
   ) {
     super(message);
   }
@@ -44,6 +48,14 @@ export class TaskService {
       .pipe(catchError(this.handleError));
   }
 
+  /** Moves all the given tasks to one status. If any task can't be moved, none are. */
+  bulkUpdateStatus(tasks: Task[], status: TaskStatus): Observable<Task[]> {
+    const items = tasks.map(t => ({ id: t.id, version: t.version }));
+    return this.http
+      .patch<Task[]>(`${this.baseUrl}bulk-status`, { status, items })
+      .pipe(catchError(this.handleError));
+  }
+
   deleteTask(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}${id}/`).pipe(catchError(this.handleError));
   }
@@ -62,6 +74,6 @@ export class TaskService {
       message = error.message;
     }
 
-    return throwError(() => new ApiError(message, error.status, data?.code, data?.current));
+    return throwError(() => new ApiError(message, error.status, data?.code, data?.current, data?.errors));
   }
 }

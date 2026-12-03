@@ -4,7 +4,7 @@ import { ApiError, TaskService } from './services/task.service';
 import { Task, TaskCreateOrUpdate } from './models/task.model';
 import { isLocked } from './models/task-lifecycle';
 import { TaskFormComponent } from './components/task-form/task-form.component';
-import { TaskListComponent } from './components/task-list/task-list.component';
+import { BulkStatusChange, TaskListComponent } from './components/task-list/task-list.component';
 
 @Component({
 selector: 'app-root',
@@ -20,6 +20,8 @@ editingTask: Task | null = null;
 error: string | null = null;
 /** Server's copy of the task after a save hit a version conflict; the form keeps what the user typed. */
 conflictTask: Task | null = null;
+/** One line per task that blocked the last bulk status update. */
+bulkErrors: string[] = [];
 
 constructor(private svc: TaskService) {}
 
@@ -125,7 +127,38 @@ constructor(private svc: TaskService) {}
   }
 
   onRefresh() {
+    this.bulkErrors = [];
     this.loadTasks();
+  }
+
+  onBulkStatus(change: BulkStatusChange) {
+    this.error = null;
+    this.bulkErrors = [];
+
+    this.svc.bulkUpdateStatus(change.tasks, change.status).subscribe({
+      next: updatedTasks => {
+        updatedTasks.forEach(t => this.replaceTask(t));
+
+        // If one of them was open in the form, its version is now old: close the form.
+        if (this.editingTask && updatedTasks.some(t => t.id === this.editingTask!.id)) {
+          this.editingTask = null;
+        }
+      },
+      error: err => {
+        this.error = err?.message ?? 'Failed to update tasks';
+
+        // Show which tasks blocked the update, by title.
+        const errors = err instanceof ApiError ? err.errors ?? [] : [];
+        this.bulkErrors = errors.map(e => {
+          const title = this.tasks.find(t => t.id === e.id)?.title ?? `Task ${e.id}`;
+          return `${title}: ${e.detail}`;
+        });
+
+        if (err instanceof ApiError && err.status === 409) {
+          this.bulkErrors.push('Click Refresh to load the latest tasks, then try again.');
+        }
+      }
+    });
   }
 
   onCancelEdit() {
