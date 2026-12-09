@@ -27,6 +27,14 @@ public sealed class TaskApiFactory : WebApplicationFactory<Program>
         });
     }
 
+    /// <summary>A client that acts as the given user on every request (sends X-User-Id).</summary>
+    public HttpClient CreateClientAs(string userId)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("X-User-Id", userId);
+        return client;
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);

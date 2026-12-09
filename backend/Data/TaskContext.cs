@@ -29,5 +29,8 @@ public class TaskContext : DbContext
         modelBuilder.Entity<TaskItem>()
             .Property(t => t.Version)
             .IsConcurrencyToken();
+
+        modelBuilder.Entity<TaskItem>()
+            .HasIndex(t => t.OwnerId);
     }
 }

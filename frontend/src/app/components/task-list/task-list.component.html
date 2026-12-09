@@ -43,14 +43,15 @@
           type="checkbox"
           class="select-box"
           [checked]="selectedIds.has(task.id)"
-          [disabled]="isLocked(task)"
-          [title]="isLocked(task) ? 'Completed tasks are locked' : 'Select task'"
+          [disabled]="!canChange(task)"
+          [title]="lockReason(task) ?? 'Select task'"
           (change)="toggleTask(task)"
         />
         <div class="main">
           <strong>{{ task.title }}</strong>
           <div class="meta">
             <span class="status">{{ task.status }}</span>
+            <span class="owner"> • owner: {{ isMine(task) ? 'you' : task.ownerId }}</span>
             @if (isOverdue(task)) {
             <span class="overdue-badge"> • OVERDUE</span>
             }
@@ -67,10 +68,14 @@
         <div class="actions">
           <button
             (click)="onEdit(task)"
-            [disabled]="isLocked(task)"
-            [title]="isLocked(task) ? 'Completed tasks are locked' : 'Edit task'"
+            [disabled]="!canChange(task)"
+            [title]="lockReason(task) ?? 'Edit task'"
           >Edit</button>
-          <button (click)="onDelete(task.id)">Delete</button>
+          <button
+            (click)="onDelete(task)"
+            [disabled]="!isMine(task)"
+            [title]="isMine(task) ? 'Delete task' : 'Only ' + task.ownerId + ' can delete this task'"
+          >Delete</button>
         </div>
       </div>
     </li>

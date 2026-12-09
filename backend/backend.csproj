@@ -19,6 +19,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- Lets tests build tasks with an owner; OwnerId's setter is internal so clients can't set it. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="backend.Tests" />
+  </ItemGroup>
+
   <!-- The test project lives in Tests/ and builds on its own; keep its files out of the API. -->
   <ItemGroup>
     <Compile Remove="Tests\**" />
