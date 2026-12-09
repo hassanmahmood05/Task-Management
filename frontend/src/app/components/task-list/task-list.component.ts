@@ -3,6 +3,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { Task, TaskStatus } from '../../models/task.model';
 import { allowedStatuses, isLocked } from '../../models/task-lifecycle';
 import { isOwnedByCurrentUser } from '../../services/user-id.interceptor';
+import { ConfirmationDialogService } from '../../services/confirmation-dialog.service';
 
 /** What the list asks the app to do when the user clicks "Move". */
 export interface BulkStatusChange {
@@ -27,6 +28,10 @@ export class TaskListComponent implements OnChanges {
 
   /** IDs of the ticked tasks. */
   selectedIds = new Set<number>();
+
+  private dialogOpen = false;
+
+  constructor(private confirmationDialogService: ConfirmationDialogService) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     // The list was reloaded or changed: start with nothing selected.
@@ -61,9 +66,20 @@ onEdit(t: Task) {
   }
 
   onDelete(task: Task) {
-    if (!this.isMine(task)) return;
-    const id = task.id;
-    if (confirm('Delete task?')) this.delete.emit(id);
+    if (!this.isMine(task) || this.dialogOpen) return;
+
+    this.dialogOpen = true;
+    const dialogRef = this.confirmationDialogService.openDialog(
+      'Confirm Delete',
+      'Are you sure you want to delete this task?'
+    );
+
+    dialogRef.afterClosed().subscribe(confirmed => {
+      this.dialogOpen = false;
+      if (confirmed) {
+        this.delete.emit(task.id);
+      }
+    });
   }
 
   onRefresh() {

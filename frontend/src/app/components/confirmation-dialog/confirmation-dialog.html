@@ -1,0 +1,13 @@
+<div class="header">
+  <h2 mat-dialog-title>{{ data.headerText }}</h2>
+  <button type="button" class="close" aria-label="Close" (click)="onCancel()">&times;</button>
+</div>
+
+<mat-dialog-content>
+  <p class="message">{{ data.bodyText }}</p>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button type="button" (click)="onCancel()">Cancel</button>
+  <button type="button" class="confirm" (click)="onConfirm()">Confirm</button>
+</mat-dialog-actions>

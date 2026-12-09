@@ -1,3 +1,5 @@
+@import '@angular/material/prebuilt-themes/azure-blue.css';
+
 html,
 body {
   margin: 0;
@@ -14,4 +16,8 @@ input,
 textarea,
 select {
   font: inherit;
+}
+
+.confirmation-dialog-panel .mat-mdc-dialog-surface {
+  border-radius: 8px;
 }
