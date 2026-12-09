@@ -18,6 +18,13 @@
         @if (conflictTask) {
         <button type="button" class="alert-action" (click)="loadLatestVersion()">Load latest version</button>
         }
+        @if (bulkErrors.length > 0) {
+        <ul>
+          @for (line of bulkErrors; track $index) {
+          <li>{{ line }}</li>
+          }
+        </ul>
+        }
       </div>
       }
     </div>
@@ -29,6 +36,7 @@
         (edit)="onEdit($event)"
         (delete)="onDelete($event)"
         (refresh)="onRefresh()"
+        (bulkStatus)="onBulkStatus($event)"
       ></app-task-list>
     </div>
   </main>

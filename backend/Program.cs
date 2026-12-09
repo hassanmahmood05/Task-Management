@@ -122,7 +122,13 @@ tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
         return Results.UnprocessableEntity(violation);
     }
 
-    var validationResult = ValidateTask(updated);
+    // Overdue tasks must stay editable, so only check for a past due date if it was changed.
+    // The form sends whole minutes only, so the dates are compared to the minute.
+    const string minuteFormat = "yyyy-MM-dd HH:mm";
+    var dueDateChanged = updated.DueDate?.ToUniversalTime().ToString(minuteFormat)
+                         != existing.DueDate?.ToString(minuteFormat);
+
+    var validationResult = ValidateTask(updated, checkPastDueDate: dueDateChanged);
     if (validationResult is not null)
     {
         return validationResult;
@@ -150,6 +156,88 @@ tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
     return Results.Ok(existing);
 });
 
+// Moves several tasks to one status. All-or-nothing: every task is checked first,
+// and if any one of them fails, no task is changed.
+tasks.MapPatch("/bulk-status", async (BulkStatusRequest request, TaskContext db) =>
+{
+    // 1. Check the request itself.
+    if (request.Items is null || request.Items.Count == 0)
+    {
+        return Results.BadRequest(new { detail = "Select at least one task" });
+    }
+
+    if (request.Items.Count > 100)
+    {
+        return Results.BadRequest(new { detail = "You can update at most 100 tasks at once" });
+    }
+
+    var ids = request.Items.Select(item => item.Id).ToList();
+    if (ids.Distinct().Count() != ids.Count)
+    {
+        return Results.BadRequest(new { detail = "Each task can only be listed once" });
+    }
+
+    // 2. Load all the tasks in one query.
+    var tasksById = await db.Tasks
+        .Where(t => ids.Contains(t.Id))
+        .ToDictionaryAsync(t => t.Id);
+
+    // 3. Check every task and collect all the problems, so the user sees them all at once.
+    var errors = new List<BulkStatusError>();
+
+    foreach (var item in request.Items)
+    {
+        if (!tasksById.TryGetValue(item.Id, out var task))
+        {
+            errors.Add(new BulkStatusError(item.Id, "NOT_FOUND", "Task not found."));
+            continue;
+        }
+
+        if (task.Version != item.Version)
+        {
+            errors.Add(new BulkStatusError(item.Id, "VERSION_CONFLICT", "This task was changed by someone else."));
+            continue;
+        }
+
+        var violation = TaskLifecycle.CheckTransition(task.Status, request.Status);
+        if (violation is not null)
+        {
+            errors.Add(new BulkStatusError(item.Id, violation.Code, violation.Detail));
+        }
+    }
+
+    // 4. Any problem means nothing is saved. A stale version is a 409 (reload first),
+    //    anything else is a 422 (the change itself is not allowed).
+    if (errors.Count > 0)
+    {
+        var statusCode = errors.Any(e => e.Code == "VERSION_CONFLICT")
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status422UnprocessableEntity;
+
+        return Results.Json(new { detail = "No tasks were updated.", errors }, statusCode: statusCode);
+    }
+
+    // 5. Everything is valid: update all tasks and save once.
+    foreach (var task in tasksById.Values)
+    {
+        task.Status = request.Status;
+        task.Version++;
+    }
+
+    try
+    {
+        // One SaveChanges call runs as one database transaction: all rows are saved, or none are.
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        // Someone saved one of these tasks between our check and our save.
+        return Results.Conflict(new { detail = "One or more tasks were changed by someone else. No tasks were updated." });
+    }
+
+    return Results.Ok(tasksById.Values.OrderBy(t => t.Id));
+});
+
 tasks.MapDelete("/{id:long}/", async (long id, TaskContext db) =>
 {
     var existing = await db.Tasks.FindAsync(id);
@@ -167,7 +255,7 @@ tasks.MapDelete("/{id:long}/", async (long id, TaskContext db) =>
 
 app.Run();
 
-static IResult? ValidateTask(TaskItem task)
+static IResult? ValidateTask(TaskItem task, bool checkPastDueDate = true)
 {
     task.Title = (task.Title ?? string.Empty).Trim();
     task.Description = string.IsNullOrWhiteSpace(task.Description)
@@ -195,7 +283,7 @@ static IResult? ValidateTask(TaskItem task)
 
         task.DueDate = dueDateUtc;
 
-        if (task.Status != TaskManagerBackend.Models.TaskStatus.DONE && dueDateUtc < DateTime.UtcNow)
+        if (checkPastDueDate && task.Status != TaskManagerBackend.Models.TaskStatus.DONE && dueDateUtc < DateTime.UtcNow)
         {
             return Results.BadRequest(new
             {
