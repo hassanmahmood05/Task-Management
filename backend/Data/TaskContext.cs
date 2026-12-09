@@ -11,6 +11,14 @@ public class TaskContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Task ids are never reused: SQLite AUTOINCREMENT keeps the highest id ever issued, so
+        // deleting the newest task doesn't free its id. An id always means the same task, which the
+        // ownership checks rely on. (EF already does this by convention; stated here so it can't
+        // silently go away. Clients can't pick ids either: POST ignores any id in the body.)
+        modelBuilder.Entity<TaskItem>()
+            .Property(t => t.Id)
+            .UseAutoincrement();
+
         // store enum as string (so JSON / DB values are "TODO", "IN_PROGRESS", "DONE")
         modelBuilder.Entity<TaskItem>()
             .Property(t => t.Status)
@@ -31,9 +39,10 @@ public class TaskContext : DbContext
             .IsConcurrencyToken();
 
         // Binds the ownership check to the write. An endpoint checks the owner of the row it loaded;
-        // EF then adds "AND OwnerId = <that owner>" to the UPDATE/DELETE. If the row was deleted and
-        // its id reused by someone else's task (SQLite reuses the highest id) in between, no row
-        // matches and SaveChanges throws DbUpdateConcurrencyException instead of changing their task.
+        // EF then adds "AND OwnerId = <that owner>" to the UPDATE/DELETE. Ids are never reused (see
+        // above), so this is a second line of defence: should a row ever be replaced by another
+        // user's task in between, no row matches and SaveChanges throws DbUpdateConcurrencyException
+        // instead of changing their task.
         modelBuilder.Entity<TaskItem>()
             .Property(t => t.OwnerId)
             .IsConcurrencyToken();
