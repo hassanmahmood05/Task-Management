@@ -1,5 +1,5 @@
 import { Component, Inject } from '@angular/core';
-import { ESCAPE, hasModifierKey } from '@angular/cdk/keycodes';
+import { hasModifierKey } from '@angular/cdk/keycodes';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { filter } from 'rxjs';
 
@@ -27,7 +27,7 @@ export class ConfirmationDialogComponent {
     dialogRef.backdropClick().subscribe(() => this.onCancel());
 
     dialogRef.keydownEvents()
-      .pipe(filter(event => event.keyCode === ESCAPE && !hasModifierKey(event)))
+      .pipe(filter(event => event.key === 'Escape' &&!hasModifierKey(event)))
       .subscribe(event => {
         event.preventDefault();
         this.onCancel();
