@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from
 import { CommonModule, DatePipe } from '@angular/common';
 import { Task, TaskStatus } from '../../models/task.model';
 import { allowedStatuses, isLocked } from '../../models/task-lifecycle';
+import { isOwnedByCurrentUser } from '../../services/user-id.interceptor';
 
 /** What the list asks the app to do when the user clicks "Move". */
 export interface BulkStatusChange {
@@ -35,7 +36,7 @@ export class TaskListComponent implements OnChanges {
   }
 
 onEdit(t: Task) {
-    if (this.isLocked(t)) return;
+    if (!this.canChange(t)) return;
     this.edit.emit(t);
   }
 
@@ -43,7 +44,25 @@ onEdit(t: Task) {
     return isLocked(task.status);
   }
 
-  onDelete(id: number) {
+  isMine(task: Task): boolean {
+    return isOwnedByCurrentUser(task);
+  }
+
+  /** Only the owner can change a task, and DONE tasks are locked for everyone. */
+  canChange(task: Task): boolean {
+    return this.isMine(task) && !this.isLocked(task);
+  }
+
+  /** Why a task can't be changed (for tooltips), or null if it can. */
+  lockReason(task: Task): string | null {
+    if (!this.isMine(task)) return `Only ${task.ownerId} can change this task`;
+    if (this.isLocked(task)) return 'Completed tasks are locked';
+    return null;
+  }
+
+  onDelete(task: Task) {
+    if (!this.isMine(task)) return;
+    const id = task.id;
     if (confirm('Delete task?')) this.delete.emit(id);
   }
 
@@ -56,10 +75,10 @@ onEdit(t: Task) {
     return new Date(task.dueDate).getTime() < new Date().getTime();
   }
 
-  // ----- Selection (DONE tasks are locked, so they can't be selected) -----
+  // ----- Selection (only your own, unlocked tasks can be selected) -----
 
   get selectableTasks(): Task[] {
-    return this.tasks.filter(t => !this.isLocked(t));
+    return this.tasks.filter(t => this.canChange(t));
   }
 
   get selectedTasks(): Task[] {

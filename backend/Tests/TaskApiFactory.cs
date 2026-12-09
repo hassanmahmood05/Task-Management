@@ -23,8 +23,24 @@ public sealed class TaskApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<TaskContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<TaskContext>>();
-            services.AddDbContext<TaskContext>(options => options.UseSqlite($"Data Source={_dbPath}"));
+            services.AddDbContext<TaskContext>(options =>
+                options.UseSqlite($"Data Source={_dbPath}").AddInterceptors(BeforeSave));
         });
+    }
+
+    /// <summary>Runs a test action inside the API's next SaveChanges, after its checks and before its write.</summary>
+    public BeforeSaveInterceptor BeforeSave { get; } = new();
+
+    /// <summary>A context on the same database, outside the API (no interceptor), for setting up races.</summary>
+    public TaskContext NewContext() =>
+        new(new DbContextOptionsBuilder<TaskContext>().UseSqlite($"Data Source={_dbPath}").Options);
+
+    /// <summary>A client that acts as the given user on every request (sends X-User-Id).</summary>
+    public HttpClient CreateClientAs(string userId)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("X-User-Id", userId);
+        return client;
     }
 
     protected override void Dispose(bool disposing)

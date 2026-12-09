@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using TaskManagerBackend.Auth;
 using TaskManagerBackend.Data;
 using TaskManagerBackend.Models;
 
@@ -32,6 +34,15 @@ builder.Services.AddCors(options =>
               .AllowAnyMethod());
 });
 
+// Who is calling: the X-User-Id header, checked once here. Endpoints get the user from ICurrentUser.
+builder.Services
+    .AddAuthentication(UserHeaderAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, UserHeaderAuthenticationHandler>(
+        UserHeaderAuthenticationHandler.SchemeName, _ => { });
+builder.Services.AddAuthorization();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -40,6 +51,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowLocalFrontend");
+app.UseAuthentication();
+app.UseAuthorization();
 
 using (var scope = app.Services.CreateScope())
 {
@@ -55,7 +68,9 @@ app.MapGet("/", () => Results.Ok(new
     framework = ".NET 10"
 }));
 
-var tasks = app.MapGroup("/api/tasks").WithTags("Tasks");
+// Every task endpoint needs a user (401 without one). Anyone can read tasks;
+// only the owner can change or delete one (403, checked with TaskOwnership).
+var tasks = app.MapGroup("/api/tasks").WithTags("Tasks").RequireAuthorization();
 
 tasks.MapGet("/", async (TaskContext db) =>
 {
@@ -74,7 +89,7 @@ tasks.MapGet("/{id:long}/", async (long id, TaskContext db) =>
         : Results.Ok(task);
 });
 
-tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
+tasks.MapPost("/", async (TaskItem input, TaskContext db, ICurrentUser user) =>
 {
     if (TaskLifecycle.CheckCreate(input.Status) is { } violation)
     {
@@ -87,7 +102,9 @@ tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
         return validationResult;
     }
 
+    input.Id = 0; // the database assigns ids; a client-chosen id could take over a deleted task's id
     input.Version = 1; // new tasks always start at version 1, whatever the client sent
+    input.OwnerId = user.Id; // the caller owns what they create; the body can't name an owner
 
     db.Tasks.Add(input);
     await db.SaveChangesAsync();
@@ -95,10 +112,11 @@ tasks.MapPost("/", async (TaskItem input, TaskContext db) =>
     return Results.Created($"/api/tasks/{input.Id}/", input);
 });
 
-tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
+tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db, ICurrentUser user) =>
 {
-    // Order of checks: missing version (400), missing task (404), stale version (409),
-    // lifecycle rules (422), then field validation (400).
+    // Order of checks: missing version (400), missing task (404), not the owner (403),
+    // stale version (409), lifecycle rules (422), then field validation (400).
+    // Ownership comes before the version check because a 409 returns the task's current copy.
     // Versions start at 1, so 0 means the client did not send one.
     if (updated.Version < 1)
     {
@@ -110,6 +128,11 @@ tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
     if (existing is null)
     {
         return Results.NotFound(new { detail = "Not found" });
+    }
+
+    if (TaskOwnership.Check(existing, user.Id) is { } notOwner)
+    {
+        return NotOwner(notOwner);
     }
 
     if (existing.Version != updated.Version)
@@ -146,11 +169,8 @@ tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
     }
     catch (DbUpdateConcurrencyException)
     {
-        // Another request saved between our read and our write: the UPDATE matched no row.
-        var current = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
-        return current is null
-            ? Results.NotFound(new { detail = "Not found" })
-            : VersionConflict(current);
+        // The UPDATE matched no row (id + version + owner): someone changed or replaced the task.
+        return await LostWriteRace(db, id, user.Id);
     }
 
     return Results.Ok(existing);
@@ -158,7 +178,7 @@ tasks.MapPut("/{id:long}/", async (long id, TaskItem updated, TaskContext db) =>
 
 // Moves several tasks to one status. All-or-nothing: every task is checked first,
 // and if any one of them fails, no task is changed.
-tasks.MapPatch("/bulk-status", async (BulkStatusRequest request, TaskContext db) =>
+tasks.MapPatch("/bulk-status", async (BulkStatusRequest request, TaskContext db, ICurrentUser user) =>
 {
     // 1. Check the request itself.
     if (request.Items is null || request.Items.Count == 0)
@@ -193,6 +213,12 @@ tasks.MapPatch("/bulk-status", async (BulkStatusRequest request, TaskContext db)
             continue;
         }
 
+        if (TaskOwnership.Check(task, user.Id) is { } notOwner)
+        {
+            errors.Add(new BulkStatusError(item.Id, notOwner.Code, notOwner.Detail));
+            continue;
+        }
+
         if (task.Version != item.Version)
         {
             errors.Add(new BulkStatusError(item.Id, "VERSION_CONFLICT", "This task was changed by someone else."));
@@ -206,12 +232,13 @@ tasks.MapPatch("/bulk-status", async (BulkStatusRequest request, TaskContext db)
         }
     }
 
-    // 4. Any problem means nothing is saved. A stale version is a 409 (reload first),
-    //    anything else is a 422 (the change itself is not allowed).
+    // 4. Any problem means nothing is saved. Someone else's task is a 403, a stale version
+    //    is a 409 (reload first), anything else is a 422 (the change itself is not allowed).
     if (errors.Count > 0)
     {
-        var statusCode = errors.Any(e => e.Code == "VERSION_CONFLICT")
-            ? StatusCodes.Status409Conflict
+        var statusCode =
+            errors.Any(e => e.Code == TaskOwnership.NotTaskOwner) ? StatusCodes.Status403Forbidden
+            : errors.Any(e => e.Code == "VERSION_CONFLICT") ? StatusCodes.Status409Conflict
             : StatusCodes.Status422UnprocessableEntity;
 
         return Results.Json(new { detail = "No tasks were updated.", errors }, statusCode: statusCode);
@@ -231,14 +258,16 @@ tasks.MapPatch("/bulk-status", async (BulkStatusRequest request, TaskContext db)
     }
     catch (DbUpdateConcurrencyException)
     {
-        // Someone saved one of these tasks between our check and our save.
+        // Someone changed or replaced one of these tasks between our check and our save
+        // (the UPDATE also matches the owner, so another user's task is never changed).
+        // No task data is returned, so nothing needs re-checking here.
         return Results.Conflict(new { detail = "One or more tasks were changed by someone else. No tasks were updated." });
     }
 
     return Results.Ok(tasksById.Values.OrderBy(t => t.Id));
 });
 
-tasks.MapDelete("/{id:long}/", async (long id, TaskContext db) =>
+tasks.MapDelete("/{id:long}/", async (long id, TaskContext db, ICurrentUser user) =>
 {
     var existing = await db.Tasks.FindAsync(id);
 
@@ -247,8 +276,22 @@ tasks.MapDelete("/{id:long}/", async (long id, TaskContext db) =>
         return Results.NotFound(new { detail = "Not found" });
     }
 
+    if (TaskOwnership.Check(existing, user.Id) is { } notOwner)
+    {
+        return NotOwner(notOwner);
+    }
+
     db.Tasks.Remove(existing);
-    await db.SaveChangesAsync();
+
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        // The DELETE matched no row (id + version + owner): someone changed or replaced the task.
+        return await LostWriteRace(db, id, user.Id);
+    }
 
     return Results.NoContent();
 });
@@ -302,6 +345,27 @@ static IResult VersionConflict(TaskItem current) => Results.Conflict(new
     detail = "This task was changed by someone else. Load the latest version and try again.",
     current
 });
+
+// A write lost a race: the row changed between our checks and our save. Load what is there now and
+// check ownership again before showing it. The id may now belong to another user's task, which must
+// not be sent back as "the current copy" of the caller's task.
+static async Task<IResult> LostWriteRace(TaskContext db, long id, string userId)
+{
+    var current = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id);
+
+    if (current is null)
+    {
+        return Results.NotFound(new { detail = "Not found" });
+    }
+
+    return TaskOwnership.Check(current, userId) is { } notOwner
+        ? NotOwner(notOwner)
+        : VersionConflict(current);
+}
+
+// 403 for every attempt to change someone else's task: same body from every endpoint.
+static IResult NotOwner(OwnershipViolation violation) =>
+    Results.Json(violation, statusCode: StatusCodes.Status403Forbidden);
 
 // Exposes the entry point to WebApplicationFactory in the API tests.
 public partial class Program { }

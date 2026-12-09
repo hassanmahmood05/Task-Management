@@ -14,7 +14,7 @@ public sealed class TaskLifecycleApiTests
     public static void Init(TestContext _)
     {
         _factory = new TaskApiFactory();
-        _client = _factory.CreateClient();
+        _client = _factory.CreateClientAs("test-user");
     }
 
     [ClassCleanup]

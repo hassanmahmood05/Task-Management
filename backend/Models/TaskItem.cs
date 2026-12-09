@@ -19,6 +19,14 @@ public class TaskItem
     public DateTime? DueDate { get; set; }
 
     /// <summary>
+    /// Id of the user who created the task. Server-owned: the setter is not public, so it is
+    /// returned in responses but never read from a request body. Set only when the task is created.
+    /// </summary>
+    [Required]
+    [MaxLength(64)]
+    public string OwnerId { get; internal set; } = string.Empty;
+
+    /// <summary>
     /// Optimistic concurrency: new tasks get 1 and the API adds 1 on every update.
     /// Clients send back the version they last read; a different one means someone else saved first.
     /// 0 means the client did not send one.
