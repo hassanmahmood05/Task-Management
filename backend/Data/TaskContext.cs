@@ -30,6 +30,14 @@ public class TaskContext : DbContext
             .Property(t => t.Version)
             .IsConcurrencyToken();
 
+        // Binds the ownership check to the write. An endpoint checks the owner of the row it loaded;
+        // EF then adds "AND OwnerId = <that owner>" to the UPDATE/DELETE. If the row was deleted and
+        // its id reused by someone else's task (SQLite reuses the highest id) in between, no row
+        // matches and SaveChanges throws DbUpdateConcurrencyException instead of changing their task.
+        modelBuilder.Entity<TaskItem>()
+            .Property(t => t.OwnerId)
+            .IsConcurrencyToken();
+
         modelBuilder.Entity<TaskItem>()
             .HasIndex(t => t.OwnerId);
     }
